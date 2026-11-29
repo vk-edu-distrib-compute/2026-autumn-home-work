@@ -20,11 +20,13 @@ public final class VfedorovKVService implements KVService {
     private final int id;
     private final HttpServer server;
     private final Daos<byte[]> daos;
+    private final HttpClient client;
 
     public VfedorovKVService(int id, HttpServer server, DaoFactory<byte[]> factory) {
         this.id = id;
         this.server = Objects.requireNonNull(server);
         this.daos = new Daos<>(factory);
+        client = HttpClient.newHttpClient();
     }
 
     public VfedorovKVService(int id, HttpServer server) {
@@ -41,7 +43,7 @@ public final class VfedorovKVService implements KVService {
     }
 
     private ReplicatingClusterDao coordinated(Dao<byte[]> entities) {
-        return new ReplicatingClusterDao(key(), id, entities, HttpClient.newHttpClient());
+        return new ReplicatingClusterDao(key(), id, entities, client);
     }
 
     private String key() {
@@ -50,6 +52,7 @@ public final class VfedorovKVService implements KVService {
 
     @Override
     public void stop() {
+        client.close();
         daos.close();
         server.stop(1);
     }
