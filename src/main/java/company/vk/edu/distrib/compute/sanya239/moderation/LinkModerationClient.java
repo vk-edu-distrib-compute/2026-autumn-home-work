@@ -45,7 +45,9 @@ public final class LinkModerationClient implements AutoCloseable {
         try {
             publisher.execute(() -> send(event));
         } catch (RejectedExecutionException exception) {
-            log.warn("Moderation queue unavailable for link {}", event.id(), exception);
+            if (log.isWarnEnabled()) {
+                log.warn("Moderation queue unavailable for link {}", event.id(), exception);
+            }
         }
     }
 
@@ -55,12 +57,14 @@ public final class LinkModerationClient implements AutoCloseable {
         );
         try {
             producer.send(record, (metadata, error) -> {
-                if (error != null) {
+                if (error != null && log.isWarnEnabled()) {
                     log.warn("Couldn't publish link {}", event.id(), error);
                 }
             });
         } catch (KafkaException exception) {
-            log.warn("Couldn't publish link {}", event.id(), exception);
+            if (log.isWarnEnabled()) {
+                log.warn("Couldn't publish link {}", event.id(), exception);
+            }
         }
     }
 
@@ -69,7 +73,9 @@ public final class LinkModerationClient implements AutoCloseable {
         try {
             result = KafkaLinks.decodeResult(record.key(), record.value());
         } catch (IllegalArgumentException | DateTimeException exception) {
-            log.warn("Invalid moderation result at offset {}", record.offset(), exception);
+            if (log.isWarnEnabled()) {
+                log.warn("Invalid moderation result at offset {}", record.offset(), exception);
+            }
             return;
         }
         if (!result.passed()) {

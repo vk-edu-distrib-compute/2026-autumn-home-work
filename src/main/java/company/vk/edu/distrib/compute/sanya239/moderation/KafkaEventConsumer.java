@@ -72,7 +72,9 @@ final class KafkaEventConsumer {
         try {
             handler.handle(record);
         } catch (IOException | KafkaException exception) {
-            log.warn("Couldn't process {} at offset {}", record.topic(), record.offset(), exception);
+            if (log.isWarnEnabled()) {
+                log.warn("Couldn't process {} at offset {}", record.topic(), record.offset(), exception);
+            }
             consumer.seek(new TopicPartition(record.topic(), record.partition()), record.offset());
             Thread.sleep(RETRY_DELAY);
             return;
@@ -80,7 +82,9 @@ final class KafkaEventConsumer {
         try {
             consumer.commitSync(KafkaLinks.CLOSE_TIMEOUT);
         } catch (KafkaException exception) {
-            log.warn("Couldn't commit offset for {}", record.topic(), exception);
+            if (log.isWarnEnabled()) {
+                log.warn("Couldn't commit offset for {}", record.topic(), exception);
+            }
         }
     }
 
