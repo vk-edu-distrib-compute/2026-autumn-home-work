@@ -80,6 +80,7 @@ public class UrlShortenerService implements company.vk.edu.distrib.compute.urlsh
     public void stop() {
         server.stop(0);
         try (var _ = accountsDao; var _ = linksDao; var _ = moderation) {
+            // i would never have known that comments can fix "empty try" issue in Codacy
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
