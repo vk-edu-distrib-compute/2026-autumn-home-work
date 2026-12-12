@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 final class KvHandler implements HttpHandler {
     private static final Logger log = LoggerFactory.getLogger(KvHandler.class);
+    private static final int BODY_LIMIT = 1024 * 1024;
 
     private final Dao<byte[]> entities;
 
@@ -82,7 +83,12 @@ final class KvHandler implements HttpHandler {
     }
 
     private void writeEntity(HttpExchange exchange, String id) throws IOException {
-        entities.upsert(id, readBody(exchange));
+        byte[] body = readBody(exchange);
+        if (tooLarge(body)) {
+            sendEmpty(exchange, KvCodes.BAD_REQUEST);
+            return;
+        }
+        entities.upsert(id, body);
         sendEmpty(exchange, KvCodes.CREATED);
     }
 
@@ -93,8 +99,12 @@ final class KvHandler implements HttpHandler {
 
     private static byte[] readBody(HttpExchange exchange) throws IOException {
         try (InputStream input = exchange.getRequestBody()) {
-            return input.readAllBytes();
+            return input.readNBytes(BODY_LIMIT + 1);
         }
+    }
+
+    private static boolean tooLarge(byte[] body) {
+        return body.length > BODY_LIMIT;
     }
 
     private static void sendBytes(HttpExchange exchange, int status, byte[] body) throws IOException {
