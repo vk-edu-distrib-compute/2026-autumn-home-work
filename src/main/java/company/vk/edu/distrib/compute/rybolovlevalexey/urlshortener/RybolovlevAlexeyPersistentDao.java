@@ -23,7 +23,6 @@ public class RybolovlevAlexeyPersistentDao<T> implements Dao<T> {
 
     public RybolovlevAlexeyPersistentDao(Path filePath, Serializer<T> serializer) throws IOException {
         this.serializer = serializer;
-
         this.filePath = filePath;
 
         Files.createDirectories(this.filePath.getParent());
