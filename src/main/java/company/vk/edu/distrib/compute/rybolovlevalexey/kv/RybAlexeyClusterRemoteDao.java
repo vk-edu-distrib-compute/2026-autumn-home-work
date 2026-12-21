@@ -4,6 +4,7 @@ import company.vk.edu.distrib.compute.Dao;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -83,6 +84,7 @@ public class RybAlexeyClusterRemoteDao implements Dao<String> {
     }
 
     private URI uri(int port, String key) {
-        return URI.create(String.format("http://localhost:%d%s?id=%s", port, PATH_ENTITY_V0, key));
+        final var query = "id=" + URLEncoder.encode(key, StandardCharsets.UTF_8);
+        return URI.create(String.format("http://localhost:%d%s", port, PATH_ENTITY_V0)).resolve("?" + query);
     }
 }
