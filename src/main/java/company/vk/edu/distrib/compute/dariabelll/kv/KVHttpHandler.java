@@ -66,7 +66,7 @@ public class KVHttpHandler implements HttpHandler {
                 exchange.close();
                 throw e;
             }
-            sendEmptyResponse(exchange, HTTP_INTERNAL_SERVER_ERROR);
+            sendEmptyResponse(exchange, KVRequestUtils.getReadErrorStatus(e));
         } catch (RuntimeException e) {
             exchange.close();
             throw e;
