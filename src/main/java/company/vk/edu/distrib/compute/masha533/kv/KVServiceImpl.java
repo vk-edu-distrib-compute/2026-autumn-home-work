@@ -167,6 +167,7 @@ public class KVServiceImpl implements KVService {
     public void stop() {
         server.stop(5);
         executor.shutdown();
+        httpClient.close();
         try {
             dao.close();
         } catch (IOException e) {
