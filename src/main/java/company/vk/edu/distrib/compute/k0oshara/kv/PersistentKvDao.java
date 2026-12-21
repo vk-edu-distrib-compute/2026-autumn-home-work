@@ -39,16 +39,11 @@ final class PersistentKvDao implements Dao<byte[]> {
     @Override
     public byte[] get(String key) throws NoSuchElementException, IllegalArgumentException {
         checkKey(key);
-        lock.lock();
-        try {
-            byte[] value = values.get(key);
-            if (value == null) {
-                throw new NoSuchElementException(key);
-            }
-            return value.clone();
-        } finally {
-            lock.unlock();
+        byte[] value = values.get(key);
+        if (value == null) {
+            throw new NoSuchElementException(key);
         }
+        return value.clone();
     }
 
     @Override
