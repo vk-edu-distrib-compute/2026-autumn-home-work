@@ -188,6 +188,7 @@ public class JournaledDao implements Dao<String> {
             }
             return !journalFailed
                     && journal.getChannel().isOpen()
+                    && directory != null
                     && Files.isDirectory(directory)
                     && Files.isWritable(directory)
                     && Files.isExecutable(directory)
