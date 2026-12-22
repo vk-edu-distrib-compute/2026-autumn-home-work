@@ -17,10 +17,12 @@ public class DDKudrinEntityHandler implements HttpHandler {
     private static final String ENTITY_PATH = "/v0/entity";
     private static final String INTERNAL_HEADER = "X-DDKudrin-Internal";
     private final Dao<byte[]> dao;
+    private final DDKudrinReplication replication;
     private final ExecutorService coordinators = Executors.newVirtualThreadPerTaskExecutor();
 
     public DDKudrinEntityHandler(Dao<byte[]> dao) {
         this.dao = dao;
+        this.replication = new DDKudrinReplication(dao);
     }
 
     @Override
@@ -40,6 +42,7 @@ public class DDKudrinEntityHandler implements HttpHandler {
 
     public void close() {
         coordinators.close();
+        replication.close();
     }
 
     private void handleExchange(HttpExchange exchange) throws IOException {
@@ -69,7 +72,7 @@ public class DDKudrinEntityHandler implements HttpHandler {
         String key = readKey(query);
         String cluster = System.getProperty("CLUSTER");
         if (exchange.getRequestHeaders().getFirst(INTERNAL_HEADER) == null && cluster != null && !cluster.isBlank()) {
-            new DDKudrinReplication(dao).replicate(exchange, key, query, cluster);
+            replication.replicate(exchange, key, query, cluster);
             return;
         }
         if (exchange.getRequestHeaders().getFirst(INTERNAL_HEADER) == null) {

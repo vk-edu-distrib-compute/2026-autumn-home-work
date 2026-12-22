@@ -17,16 +17,21 @@ import java.util.concurrent.LinkedBlockingQueue;
 import com.sun.net.httpserver.HttpExchange;
 import company.vk.edu.distrib.compute.Dao;
 
-public class DDKudrinReplication {
+public class DDKudrinReplication implements AutoCloseable {
     private static final String GET = "GET";
     private static final String PUT = "PUT";
     private static final String ENTITY_PATH = "/v0/entity";
     private static final String INTERNAL_HEADER = "X-DDKudrin-Internal";
-    private static final HttpClient CLIENT = HttpClient.newHttpClient();
+    private final HttpClient client = HttpClient.newHttpClient();
     private final Dao<byte[]> dao;
 
     public DDKudrinReplication(Dao<byte[]> dao) {
         this.dao = dao;
+    }
+
+    @Override
+    public void close() {
+        client.close();
     }
 
     void replicate(HttpExchange exchange, String key, String query, String cluster) throws IOException {
@@ -63,8 +68,8 @@ public class DDKudrinReplication {
         }
     }
 
-    private static void sendRemote(String port, String method, String key, byte[] body,
-                                   BlockingQueue<ReplicaResponse> responses) {
+    private void sendRemote(String port, String method, String key, byte[] body,
+                            BlockingQueue<ReplicaResponse> responses) {
         String encodedKey = URLEncoder.encode(key, StandardCharsets.UTF_8);
         HttpRequest request = HttpRequest.newBuilder(
                 URI.create("http://localhost:" + port.trim() + ENTITY_PATH + "?id=" + encodedKey))
@@ -72,7 +77,7 @@ public class DDKudrinReplication {
                 .header(INTERNAL_HEADER, "true")
                 .method(method, HttpRequest.BodyPublishers.ofByteArray(body))
                 .build();
-        CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())
+        client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())
                 .whenComplete((response, error) -> responses.add(error == null
                         ? new ReplicaResponse(response.statusCode(), response.body())
                         : new ReplicaResponse(503, new byte[0])));
@@ -124,7 +129,7 @@ public class DDKudrinReplication {
         if (Objects.equals(method, GET)) {
             sendGetResult(exchange, value);
         } else {
-            exchange.sendResponseHeaders(Objects.equals(method, PUT) ? 201 : 200, -1);
+            exchange.sendResponseHeaders(Objects.equals(method, PUT) ? 201 : 202, -1);
         }
     }
 
