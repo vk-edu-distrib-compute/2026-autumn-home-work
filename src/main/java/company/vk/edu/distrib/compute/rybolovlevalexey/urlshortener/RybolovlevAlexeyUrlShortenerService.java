@@ -28,6 +28,7 @@ public class RybolovlevAlexeyUrlShortenerService implements UrlShortenerService 
     private final int port;
     private final HttpServer server;
     private static final Logger log = LoggerFactory.getLogger(RybolovlevAlexeyUrlShortenerService.class);
+
     private Dao<String> dao;
     private final Dao<String> authDao;
     private final ShortLinkIDGenerator shortLinkGenerator = new ShortLinkIDGenerator(10);
