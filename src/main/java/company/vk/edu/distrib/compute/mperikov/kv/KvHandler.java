@@ -3,6 +3,7 @@ package company.vk.edu.distrib.compute.mperikov.kv;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.http.HttpClient;
 import java.util.NoSuchElementException;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -13,12 +14,13 @@ import org.slf4j.LoggerFactory;
 
 final class KvHandler implements HttpHandler {
     private static final Logger log = LoggerFactory.getLogger(KvHandler.class);
-    private static final int BODY_LIMIT = 1024 * 1024;
 
     private final Dao<byte[]> entities;
+    private final KvCoordinator coordinator;
 
-    KvHandler(Dao<byte[]> entities) {
+    KvHandler(int port, Dao<byte[]> entities, HttpClient client) {
         this.entities = entities;
+        coordinator = new KvCoordinator(port, entities, client);
     }
 
     @Override
@@ -43,19 +45,38 @@ final class KvHandler implements HttpHandler {
             return;
         }
         if (KvCodes.isEntity(path)) {
-            serveEntity(exchange, method);
+            serveEntity(exchange, method, path);
             return;
         }
         sendEmpty(exchange, KvCodes.NOT_FOUND);
     }
 
-    private void serveEntity(HttpExchange exchange, String method) throws IOException {
-        String id = KvCodes.entityId(exchange.getRequestURI().getRawQuery());
+    private void serveEntity(HttpExchange exchange, String method, String path) throws IOException {
+        String query = exchange.getRequestURI().getRawQuery();
+        String id = KvCodes.pathId(path);
+        if (id.isEmpty()) {
+            id = KvCodes.entityId(query);
+        }
         if (id.isEmpty()) {
             sendEmpty(exchange, KvCodes.BAD_REQUEST);
             return;
         }
-        apply(exchange, method, id);
+        if (KvCodes.storedLocally(query)) {
+            apply(exchange, method, id);
+            return;
+        }
+        int[] members = KvCodes.memberPorts();
+        int ack = KvCodes.requiredAck(query, KvCodes.replicaTotal(members));
+        if (ack < 0) {
+            sendEmpty(exchange, KvCodes.BAD_REQUEST);
+            return;
+        }
+        if (members.length == 0) {
+            apply(exchange, method, id);
+            return;
+        }
+        byte[] body = KvCodes.PUT.equals(method) ? readBody(exchange) : new byte[0];
+        coordinator.serve(exchange, method, id, ack, body);
     }
 
     private void apply(HttpExchange exchange, String method, String id) throws IOException {
@@ -83,12 +104,7 @@ final class KvHandler implements HttpHandler {
     }
 
     private void writeEntity(HttpExchange exchange, String id) throws IOException {
-        byte[] body = readBody(exchange);
-        if (tooLarge(body)) {
-            sendEmpty(exchange, KvCodes.BAD_REQUEST);
-            return;
-        }
-        entities.upsert(id, body);
+        entities.upsert(id, readBody(exchange));
         sendEmpty(exchange, KvCodes.CREATED);
     }
 
@@ -99,15 +115,11 @@ final class KvHandler implements HttpHandler {
 
     private static byte[] readBody(HttpExchange exchange) throws IOException {
         try (InputStream input = exchange.getRequestBody()) {
-            return input.readNBytes(BODY_LIMIT + 1);
+            return input.readAllBytes();
         }
     }
 
-    private static boolean tooLarge(byte[] body) {
-        return body.length > BODY_LIMIT;
-    }
-
-    private static void sendBytes(HttpExchange exchange, int status, byte[] body) throws IOException {
+    static void sendBytes(HttpExchange exchange, int status, byte[] body) throws IOException {
         exchange.sendResponseHeaders(status, body.length);
         if (body.length == 0) {
             return;
@@ -117,7 +129,7 @@ final class KvHandler implements HttpHandler {
         }
     }
 
-    private static void sendEmpty(HttpExchange exchange, int status) {
+    static void sendEmpty(HttpExchange exchange, int status) {
         try {
             exchange.sendResponseHeaders(status, -1);
         } catch (IOException ex) {
