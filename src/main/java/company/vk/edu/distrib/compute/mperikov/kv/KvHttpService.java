@@ -45,7 +45,7 @@ final class KvHttpService implements KVService {
     public void stop() {
         try {
             if (started) {
-                server.stop(5);
+                server.stop(0);
             }
         } finally {
             stopWorkers();
