@@ -26,7 +26,7 @@ public class KVServiceImpl implements KVService {
     private static final String METHOD_PUT = "PUT";
     private static final String METHOD_DELETE = "DELETE";
     private static final int MAX_VALUE_BYTES = 8 * 1024 * 1024;
-    private final ReplicaCoordinator replicaCoordinator = new ReplicaCoordinator();
+    private final ReplicaCoordinator replicaCoordinator;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     private void handleStatus(HttpExchange exchange) throws IOException {
@@ -143,6 +143,7 @@ public class KVServiceImpl implements KVService {
 
         this.dao = new PersistentByteDao(file);
         this.server = HttpServer.create(new InetSocketAddress(port), 0);
+        this.replicaCoordinator = new ReplicaCoordinator();
         server.setExecutor(executor);
         this.port = port;
 
@@ -173,6 +174,7 @@ public class KVServiceImpl implements KVService {
     public void stop() {
         server.stop(STOP_DELAY_SECONDS);
         executor.shutdown();
+        replicaCoordinator.close();
         try {
             dao.close();
         } catch (IOException e) {

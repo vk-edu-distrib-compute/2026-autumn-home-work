@@ -11,9 +11,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-final class ReplicaCoordinator {
+final class ReplicaCoordinator implements AutoCloseable {
     private static final String INTERNAL_ENTITY_PATH = "/v0/internal/entity";
-    private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
+    private final HttpClient httpClient = HttpClient.newHttpClient();
+
+    @Override
+    public void close() {
+        httpClient.close();
+    }
 
     CompletableFuture<QuorumTracker.Result> execute(
             String id, String method, byte[] body, int ack, int... ports) {
@@ -40,6 +45,6 @@ final class ReplicaCoordinator {
             default -> throw new IllegalArgumentException("Unsupported method: " + method);
         }
 
-        return HTTP_CLIENT.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+        return httpClient.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 }
