@@ -26,12 +26,16 @@ public class UrlShortenerController implements UrlShortenerService {
     }
 
     public UrlShortenerController(int port, UrlShortenerHandler handler) throws IOException {
-        this.handler = handler;
-        this.server = createServer(port);
+        this(new InetSocketAddress(HOSTNAME, port), handler);
     }
 
-    private HttpServer createServer(int port) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(HOSTNAME, port), 0);
+    public UrlShortenerController(InetSocketAddress address, UrlShortenerHandler handler) throws IOException {
+        this.handler = handler;
+        this.server = createServer(address);
+    }
+
+    private HttpServer createServer(InetSocketAddress address) throws IOException {
+        HttpServer server = HttpServer.create(address, 0);
         setStatusMappings(server);
         setLinksMappings(server);
         setAuthMappings(server);
