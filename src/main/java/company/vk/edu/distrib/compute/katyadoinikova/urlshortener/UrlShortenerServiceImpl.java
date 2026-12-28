@@ -88,7 +88,8 @@ public final class UrlShortenerServiceImpl implements UrlShortenerService {
                 users = userDao;
                 String configuredKafka = kafkaBootstrapServers;
                 if (configuredKafka != null) {
-                    KafkaLinkModeration kafkaModeration = new KafkaLinkModeration(configuredKafka, activeLinks);
+                    KafkaLinkModeration kafkaModeration = new KafkaLinkModeration(
+                            configuredKafka, activeLinks, storage.resolve("outbox"));
                     moderation = kafkaModeration;
                     kafkaModeration.start();
                 }

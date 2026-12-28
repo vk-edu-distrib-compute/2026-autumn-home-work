@@ -85,7 +85,12 @@ final class UrlShortenerHandler implements HttpHandler {
             String id = links.create(target);
             KafkaLinkModeration kafkaModeration = moderation;
             if (kafkaModeration != null) {
-                kafkaModeration.created(id, target);
+                try {
+                    kafkaModeration.created(id, target);
+                } catch (IOException e) {
+                    links.delete(id);
+                    throw e;
+                }
             }
             return new Response(201, "http://localhost:" + port + '/' + id);
         }

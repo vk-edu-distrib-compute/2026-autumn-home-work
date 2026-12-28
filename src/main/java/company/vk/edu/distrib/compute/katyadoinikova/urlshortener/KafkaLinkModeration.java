@@ -9,6 +9,7 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.WakeupException;
@@ -17,15 +18,15 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class KafkaLinkModeration implements AutoCloseable {
@@ -34,16 +35,15 @@ final class KafkaLinkModeration implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(KafkaLinkModeration.class.getName());
 
     private final Dao<String> links;
-    private final KafkaProducer<String, String> producer;
+    private final Producer<String, String> producer;
     private final KafkaConsumer<String, String> consumer;
-    private final ThreadPoolExecutor publisher = new ThreadPoolExecutor(
-            1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1024),
-            Thread.ofVirtual().name("link-events-", 0).factory(),
-            new ThreadPoolExecutor.AbortPolicy());
+    private final Path outbox;
+    @Nullable private Thread publisher;
     private final AtomicBoolean running = new AtomicBoolean();
     @Nullable private Thread listener;
 
-    KafkaLinkModeration(String bootstrapServers, Dao<String> links) {
+    KafkaLinkModeration(String bootstrapServers, Dao<String> links, Path outbox) throws IOException {
+        this.outbox = Files.createDirectories(outbox);
         this.links = links;
         producer = new KafkaProducer<>(producerProperties(bootstrapServers));
         consumer = new KafkaConsumer<>(consumerProperties(bootstrapServers));
@@ -52,21 +52,49 @@ final class KafkaLinkModeration implements AutoCloseable {
     void start() {
         consumer.subscribe(List.of(MODERATED_TOPIC));
         running.set(true);
+        publisher = Thread.ofVirtual().name("link-events").start(this::publish);
         listener = Thread.ofVirtual().name("moderation-results").start(this::listen);
     }
 
-    void created(String id, String url) {
+    void created(String id, String url) throws IOException {
         String value = EventCodec.encodeCreated(new LinkCreatedEvent(id, url, Instant.now()));
+        String name = UUID.randomUUID().toString();
+        Path temporary = outbox.resolve(name + ".tmp");
         try {
-            publisher.execute(() -> {
+            Files.writeString(temporary, value);
+            Files.move(temporary, outbox.resolve(name + ".event"), StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private void publish() {
+        try {
+            while (running.get()) {
                 try {
-                    producer.send(new ProducerRecord<>(CREATED_TOPIC, id, value));
-                } catch (RuntimeException e) {
-                    LOG.log(System.Logger.Level.WARNING, "Unable to publish link event", e);
+                    publishPending();
+                    Thread.sleep(100);
+                } catch (IOException | RuntimeException | ExecutionException e) {
+                    LOG.log(System.Logger.Level.WARNING, "Unable to publish link event, retrying", e);
+                    Thread.sleep(1000);
                 }
-            });
-        } catch (RejectedExecutionException e) {
-            LOG.log(System.Logger.Level.WARNING, "Unable to queue link event", e);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void publishPending() throws IOException, ExecutionException, InterruptedException {
+        try (var pending = Files.newDirectoryStream(outbox, "*.event")) {
+            for (Path path : pending) {
+                if (!running.get()) {
+                    return;
+                }
+                String value = Files.readString(path);
+                String id = EventCodec.decodeCreated(value).id();
+                producer.send(new ProducerRecord<>(CREATED_TOPIC, id, value)).get();
+                Files.delete(path);
+            }
         }
     }
 
@@ -109,7 +137,15 @@ final class KafkaLinkModeration implements AutoCloseable {
                 Thread.currentThread().interrupt();
             }
         }
-        publisher.shutdownNow();
+        Thread currentPublisher = publisher;
+        if (currentPublisher != null) {
+            currentPublisher.interrupt();
+            try {
+                currentPublisher.join(Duration.ofSeconds(3));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         producer.close(Duration.ofMillis(200));
     }
 
@@ -121,7 +157,6 @@ final class KafkaLinkModeration implements AutoCloseable {
         props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 2000);
         props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 5000);
         props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 1000);
-        props.put(ProducerConfig.RETRIES_CONFIG, 0);
         return props;
     }
 
