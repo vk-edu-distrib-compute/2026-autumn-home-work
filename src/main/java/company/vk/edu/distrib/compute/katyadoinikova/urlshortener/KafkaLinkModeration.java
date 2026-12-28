@@ -90,12 +90,16 @@ final class KafkaLinkModeration implements AutoCloseable {
                 if (!running.get()) {
                     return;
                 }
-                String value = Files.readString(path);
-                String id = EventCodec.decodeCreated(value).id();
-                producer.send(new ProducerRecord<>(CREATED_TOPIC, id, value)).get();
-                Files.delete(path);
+                publishEvent(path);
             }
         }
+    }
+
+    private void publishEvent(Path path) throws IOException, ExecutionException, InterruptedException {
+        String value = Files.readString(path);
+        String id = EventCodec.decodeCreated(value).id();
+        producer.send(new ProducerRecord<>(CREATED_TOPIC, id, value)).get();
+        Files.delete(path);
     }
 
     private void listen() {
