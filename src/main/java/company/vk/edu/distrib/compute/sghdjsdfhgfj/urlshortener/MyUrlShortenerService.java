@@ -13,8 +13,6 @@ import company.vk.edu.distrib.compute.sghdjsdfhgfj.urlshortener.handlers.Redirec
 import company.vk.edu.distrib.compute.sghdjsdfhgfj.urlshortener.handlers.StatusHandler;
 import company.vk.edu.distrib.compute.sghdjsdfhgfj.urlshortener.handlers.UsersHandler;
 import company.vk.edu.distrib.compute.urlshortener.UrlShortenerService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -23,21 +21,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.NoSuchElementException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class MyUrlShortenerService implements UrlShortenerService {
     private final HttpServer server;
-    private final ExecutorService threadPool;
     private Dao<String> urls;
     private final Dao<String> users;
     private static final int TWO = 2;
-    private static final Logger LOGGER = LoggerFactory.getLogger(MyUrlShortenerService.class);
 
     public MyUrlShortenerService(int port) throws IOException {
         InetSocketAddress addr = new InetSocketAddress(port);
         server = HttpServer.create(addr, 0);
-        threadPool = Executors.newFixedThreadPool(8);
         Path tempDir = Files.createTempDirectory("sghdjsdfhgfj");
         urls = new PersistentDao(tempDir.resolve("urls.dat"));
         users = new PersistentDao(tempDir.resolve("users.dat"));
@@ -50,20 +43,12 @@ public class MyUrlShortenerService implements UrlShortenerService {
 
     @Override
     public void start() {
-        if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("Starting MyUrlShortenerService at {}", server.getAddress());
-        }
-        server.setExecutor(threadPool);
         server.start();
     }
 
     @Override
     public void stop() {
-        if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("Stopping MyUrlShortenerService at {}", server.getAddress());
-        }
         server.stop(5);
-        threadPool.shutdown();
     }
 
     public String host() {
