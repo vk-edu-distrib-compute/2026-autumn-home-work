@@ -23,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -33,6 +34,7 @@ public class MyUrlShortenerService implements UrlShortenerService {
     private final Dao<String> users;
     private static final int TWO = 2;
     private static final Logger LOGGER = LoggerFactory.getLogger(MyUrlShortenerService.class);
+    private Optional<MyUrlShortenerServiceModerationProcessor> moderationProcessor;
 
     public MyUrlShortenerService(int port) throws IOException {
         InetSocketAddress addr = new InetSocketAddress(port);
@@ -41,6 +43,7 @@ public class MyUrlShortenerService implements UrlShortenerService {
         Path tempDir = Files.createTempDirectory("sghdjsdfhgfj");
         urls = new PersistentDao(tempDir.resolve("urls.dat"));
         users = new PersistentDao(tempDir.resolve("users.dat"));
+        moderationProcessor = Optional.empty();
 
         addContext("/v0/status", new StatusHandler());
         addContext("/v0/links", new LinksHandler(this));
@@ -55,6 +58,8 @@ public class MyUrlShortenerService implements UrlShortenerService {
         }
         server.setExecutor(threadPool);
         server.start();
+
+        moderationProcessor.ifPresent(MyUrlShortenerServiceModerationProcessor::start);
     }
 
     @Override
@@ -64,6 +69,7 @@ public class MyUrlShortenerService implements UrlShortenerService {
         }
         server.stop(5);
         threadPool.shutdown();
+        moderationProcessor.ifPresent(MyUrlShortenerServiceModerationProcessor::stop);
     }
 
     public String host() {
@@ -113,6 +119,9 @@ public class MyUrlShortenerService implements UrlShortenerService {
 
     public void upsertUrl(String id, String url) throws IOException {
         urls.upsert(id, url);
+        moderationProcessor.ifPresent(p -> {
+            p.sendEvent(id, url);
+        });
     }
 
     public String getLongUrl(String id) throws IOException {
@@ -130,5 +139,10 @@ public class MyUrlShortenerService implements UrlShortenerService {
     @Override
     public void setLinksDao(Dao<String> dao) {
         urls = dao;
+    }
+
+    @Override
+    public void setKafkaBootstrapServers(String bootstrapServers) {
+        moderationProcessor = Optional.of(new MyUrlShortenerServiceModerationProcessor(this, bootstrapServers));
     }
 }

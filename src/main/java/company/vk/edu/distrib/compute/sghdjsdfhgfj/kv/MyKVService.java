@@ -14,19 +14,24 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MyKVService implements KVService {
     private final HttpServer server;
     private static final Logger LOGGER = LoggerFactory.getLogger(MyKVService.class);
+    private final ExecutorService executor;
 
     public MyKVService(int port) throws IOException {
         InetSocketAddress addr = new InetSocketAddress(port);
+        executor = Executors.newFixedThreadPool(8);
         server = HttpServer.create(addr, 0);
+        server.setExecutor(executor);
         Path tempDir = Files.createTempDirectory("sghdjsdfhgfj");
         PersistentDao storage = new PersistentDao(tempDir.resolve(RequestUtils.generateId()));
 
         addContext("/v0/status", new StatusHandler());
-        addContext("/v0/entity", new StorageHandler(storage));
+        addContext("/v0/entity", new StorageHandler(port, storage));
     }
 
     @Override
@@ -43,6 +48,7 @@ public class MyKVService implements KVService {
             LOGGER.info("Stopping MyKVService at {}", server.getAddress());
         }
         server.stop(5);
+        executor.shutdown();
     }
 
     private HttpContext addContext(String path, CustomHttpHandler handler) {
