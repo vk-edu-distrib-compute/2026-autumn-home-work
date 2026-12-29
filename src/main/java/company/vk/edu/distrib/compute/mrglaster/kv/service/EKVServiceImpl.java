@@ -19,6 +19,7 @@ public class EKVServiceImpl implements KVService {
     private final HttpServer httpServer;
     private static final int SHUTDOWN_DELAY = 5;
     private final Dao<byte[]> entityDao;
+    private final ReplicationCoordinator coordinator;
     private static final String PATH_BASE = "/tmp/entity-";
 
     public EKVServiceImpl(int port) throws IOException {
@@ -28,7 +29,7 @@ public class EKVServiceImpl implements KVService {
                 PATH_BASE + port,
                 PersistentDao.byteArraySerializer()
         );
-        ReplicationCoordinator coordinator = new ReplicationCoordinator(port, entityDao);
+        this.coordinator = new ReplicationCoordinator(port, entityDao);
 
         routingManager.addController(new EntityController(entityDao, coordinator));
         routingManager.addController(new KVStatusController());
@@ -44,6 +45,7 @@ public class EKVServiceImpl implements KVService {
     public void stop() {
         try {
             entityDao.close();
+            coordinator.close();
         } catch (IOException e) {
             throw new DataSavingException("Unable to save the data", e);
         } finally {
