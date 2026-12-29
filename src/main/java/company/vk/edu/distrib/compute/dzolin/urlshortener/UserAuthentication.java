@@ -24,7 +24,7 @@ final class UserAuthentication implements AutoCloseable {
     }
 
     void check(HttpExchange exchange) {
-        var authorization = exchange.getRequestHeaders().get("Authorization").getFirst();
+        var authorization = exchange.getRequestHeaders().getFirst("Authorization");
         if (authorization == null || !authorization.regionMatches(true, 0, "Basic ", 0, 6)) {
             throw new UnauthorizedException(INVALID_CREDENTIALS);
         }
