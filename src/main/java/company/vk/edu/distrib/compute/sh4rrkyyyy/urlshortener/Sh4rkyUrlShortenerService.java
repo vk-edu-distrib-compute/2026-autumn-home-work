@@ -2,9 +2,16 @@ package company.vk.edu.distrib.compute.sh4rrkyyyy.urlshortener;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import company.vk.edu.distrib.compute.Dao;
+import company.vk.edu.distrib.compute.sh4rrkyyyy.common.ErrorHandler;
+import company.vk.edu.distrib.compute.sh4rrkyyyy.common.HttpStatus;
+import company.vk.edu.distrib.compute.sh4rrkyyyy.common.HttpUtils;
+import company.vk.edu.distrib.compute.sh4rrkyyyy.common.PersistentDao;
+import company.vk.edu.distrib.compute.sh4rrkyyyy.common.Serializers;
 import company.vk.edu.distrib.compute.urlshortener.UrlShortenerService;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -30,13 +37,20 @@ public class Sh4rkyUrlShortenerService implements UrlShortenerService {
     private static final Pattern ID_PATTERN = Pattern.compile("[A-Za-z0-9]{10}");
 
     private final HttpServer server;
-    private final DaoString linksDao = new DaoString(LINKS_FILE);
-    private final DaoString usersDao = new DaoString(USERS_FILE);
+    private final Dao<String> usersDao;
+    private Dao<String> linksDao;
     private final int port;
 
     public Sh4rkyUrlShortenerService(int port) throws IOException {
         this.port = port;
         this.server = HttpServer.create(new InetSocketAddress(port), 0);
+        this.usersDao = new PersistentDao<>(USERS_FILE, Serializers.STRING);
+        try {
+            this.linksDao = new PersistentDao<>(LINKS_FILE, Serializers.STRING);
+        } catch (IOException e) {
+            usersDao.close();
+            throw e;
+        }
 
         server.createContext(STATUS_ENDPOINT, new ErrorHandler(this::handleStatus));
         server.createContext(LINKS_ENDPOINT, new ErrorHandler(new AuthHandler(this::handleLinks, usersDao)));
@@ -53,7 +67,25 @@ public class Sh4rkyUrlShortenerService implements UrlShortenerService {
 
     @Override
     public void stop() {
-        server.stop(1);
+        var links = linksDao;
+        try (links; usersDao) {
+            server.stop(1);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void setLinksDao(Dao<String> dao) {
+        if (linksDao == dao) {
+            return;
+        }
+        try {
+            linksDao.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        this.linksDao = dao;
     }
 
     private void handleStatus(HttpExchange exchange) throws IOException {
