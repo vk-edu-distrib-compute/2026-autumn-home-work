@@ -113,6 +113,9 @@ public final class UrlShortenerServiceImpl implements UrlShortenerService {
             links = linksDao;
             PersistentDao usersDao = new PersistentDao(dataDir, "users.log");
             users = usersDao;
+            if (kafkaBootstrapServers != null) {
+                moderation = new LinkModeration(kafkaBootstrapServers, dataDir);
+            }
             return createServer(linksDao, usersDao, workers);
         } catch (IOException e) {
             releaseResources();
@@ -126,8 +129,7 @@ public final class UrlShortenerServiceImpl implements UrlShortenerService {
     private HttpServer createServer(Dao<String> linksDao, PersistentDao usersDao, ExecutorService workers)
         throws IOException {
         HttpServer httpServer = HttpServer.create(new InetSocketAddress(port), 0);
-        LinkModeration kafka = kafkaBootstrapServers == null ? null : new LinkModeration(kafkaBootstrapServers);
-        moderation = kafka;
+        LinkModeration kafka = moderation;
         LinksHandler linksHandler = new LinksHandler(linksDao, port, kafka);
         httpServer.createContext(STATUS_PATH, HttpUtils.safe(exchange -> status(exchange, linksDao, usersDao)));
         httpServer.createContext(LinksHandler.BASE_PATH, HttpUtils.safe(linksHandler))
@@ -143,21 +145,18 @@ public final class UrlShortenerServiceImpl implements UrlShortenerService {
     }
 
     private void releaseResources() {
-        if (moderation != null) {
-            moderation.close();
-            moderation = null;
-        }
         if (executor != null) {
             executor.close();
             executor = null;
         }
-        try (Dao<String> _ = links) {
+        try (Dao<String> _ = links; LinkModeration _ = moderation) {
             if (users != null) {
                 users.close();
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to close storage", e);
         } finally {
+            moderation = null;
             links = null;
             users = null;
         }

@@ -94,6 +94,10 @@ public final class PersistentDao implements Dao<String> {
         return Files.isWritable(dir);
     }
 
+    Map<String, String> snapshot() {
+        return Map.copyOf(data);
+    }
+
     @Override
     public void close() throws IOException {
         writeLock.lock();

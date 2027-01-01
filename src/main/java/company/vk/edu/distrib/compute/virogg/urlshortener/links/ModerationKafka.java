@@ -108,8 +108,12 @@ final class ModerationKafka {
         }
     }
 
-    static ProducerRecord<byte[], byte[]> created(LinkCreatedEvent event) {
-        return new ProducerRecord<>(CREATED, bytes(event.id()), bytes(event.createdAt() + "\n" + event.url()));
+    static String createdValue(LinkCreatedEvent event) {
+        return event.createdAt() + "\n" + event.url();
+    }
+
+    static ProducerRecord<byte[], byte[]> created(String id, String value) {
+        return new ProducerRecord<>(CREATED, bytes(id), bytes(value));
     }
 
     static LinkCreatedEvent readCreated(ConsumerRecord<byte[], byte[]> record) {

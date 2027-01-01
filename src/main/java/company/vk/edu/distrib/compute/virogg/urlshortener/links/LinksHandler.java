@@ -99,11 +99,7 @@ final class LinksHandler implements HttpHandler {
     private void create(HttpExchange exchange) throws IOException {
         String link = readValidLink(exchange);
         if (link != null) {
-            String id = storeWithNewId(link);
-            if (moderation != null) {
-                moderation.publish(new LinkCreatedEvent(id, link, Instant.now()));
-            }
-            HttpUtils.sendText(exchange, HttpURLConnection.HTTP_CREATED, shortLinkPrefix + id);
+            HttpUtils.sendText(exchange, HttpURLConnection.HTTP_CREATED, shortLinkPrefix + storeWithNewId(link));
         }
     }
 
@@ -141,9 +137,26 @@ final class LinksHandler implements HttpHandler {
                 id = newId();
             }
             links.upsert(id, link);
+            publishOrRollback(id, link);
             return id;
         } finally {
             writeLock.unlock();
+        }
+    }
+
+    private void publishOrRollback(String id, String link) throws IOException {
+        if (moderation == null) {
+            return;
+        }
+        try {
+            moderation.publish(new LinkCreatedEvent(id, link, Instant.now()));
+        } catch (IOException e) {
+            try {
+                links.delete(id);
+            } catch (IOException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+            }
+            throw e;
         }
     }
 
