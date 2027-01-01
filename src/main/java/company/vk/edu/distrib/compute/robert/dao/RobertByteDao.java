@@ -8,7 +8,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Base64;
 import java.util.NoSuchElementException;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import company.vk.edu.distrib.compute.Dao;
 import company.vk.edu.distrib.compute.robert.validation.InputValidator;
@@ -16,7 +17,7 @@ import company.vk.edu.distrib.compute.robert.validation.InputValidator;
 public class RobertByteDao implements Dao<byte[]> {
     private static final Base64.Encoder KEY_ENCODER = Base64.getUrlEncoder().withoutPadding();
 
-    private final ReentrantLock lock = new ReentrantLock();
+    private final ReadWriteLock lock = new ReentrantReadWriteLock();
     private final Path directory;
     private final InputValidator<byte[]> inputValidator;
 
@@ -34,7 +35,7 @@ public class RobertByteDao implements Dao<byte[]> {
     public byte[] get(String key) throws IOException {
         inputValidator.validateKey(key);
 
-        lock.lock();
+        lock.readLock().lock();
         try {
             Path file = keyToFile(key);
             if (!Files.exists(file)) {
@@ -42,7 +43,7 @@ public class RobertByteDao implements Dao<byte[]> {
             }
             return Files.readAllBytes(file);
         } finally {
-            lock.unlock();
+            lock.readLock().unlock();
         }
     }
 
@@ -51,11 +52,11 @@ public class RobertByteDao implements Dao<byte[]> {
         inputValidator.validateKey(key);
         inputValidator.validateValue(value);
 
-        lock.lock();
+        lock.writeLock().lock();
         try {
             writeAtomically(keyToFile(key), value);
         } finally {
-            lock.unlock();
+            lock.writeLock().unlock();
         }
     }
 
@@ -63,11 +64,11 @@ public class RobertByteDao implements Dao<byte[]> {
     public void delete(String key) throws IOException {
         inputValidator.validateKey(key);
 
-        lock.lock();
+        lock.writeLock().lock();
         try {
             Files.deleteIfExists(keyToFile(key));
         } finally {
-            lock.unlock();
+            lock.writeLock().unlock();
         }
     }
 
