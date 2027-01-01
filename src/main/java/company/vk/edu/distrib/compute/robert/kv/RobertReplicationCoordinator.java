@@ -49,8 +49,7 @@ public class RobertReplicationCoordinator implements Closeable {
         int successStatus = switch (request.method()) {
             case "GET" -> HttpStatus.NOT_FOUND.code();
             case "PUT" -> HttpStatus.CREATED.code();
-            case "DELETE" -> currentCluster.replicationFactor() == 1
-                ? HttpStatus.ACCEPTED.code() : HttpStatus.OK.code();
+            case "DELETE" -> HttpStatus.ACCEPTED.code();
             default -> throw new IllegalArgumentException();
         };
         ReplicationQuorum quorum = new ReplicationQuorum(ack, currentCluster.replicationFactor(), successStatus);

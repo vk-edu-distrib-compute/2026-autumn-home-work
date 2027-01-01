@@ -59,9 +59,6 @@ public class ReplicationQuorum {
         if (successStatus == HttpStatus.NOT_FOUND.code()) {
             return status == HttpStatus.OK.code() || status == HttpStatus.NOT_FOUND.code();
         }
-        if (successStatus == HttpStatus.OK.code()) {
-            return status == HttpStatus.ACCEPTED.code();
-        }
         return status == successStatus;
     }
 }
