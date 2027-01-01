@@ -3,6 +3,7 @@ package company.vk.edu.distrib.compute.virogg.urlshortener.links;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.time.Instant;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import java.util.regex.Pattern;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import company.vk.edu.distrib.compute.Dao;
+import company.vk.edu.distrib.compute.moderation.LinkCreatedEvent;
 import company.vk.edu.distrib.compute.virogg.http.HttpUtils;
 import org.jspecify.annotations.Nullable;
 
@@ -26,10 +28,13 @@ final class LinksHandler implements HttpHandler {
     private final Dao<String> links;
     private final String shortLinkPrefix;
     private final ReentrantLock writeLock = new ReentrantLock();
+    @Nullable
+    private final LinkModeration moderation;
 
-    LinksHandler(Dao<String> links, int port) {
+    LinksHandler(Dao<String> links, int port, @Nullable LinkModeration moderation) {
         this.links = links;
         this.shortLinkPrefix = "http://localhost:" + port + PATH_SEPARATOR;
+        this.moderation = moderation;
     }
 
     @Override
@@ -132,9 +137,26 @@ final class LinksHandler implements HttpHandler {
                 id = newId();
             }
             links.upsert(id, link);
+            publishOrRollback(id, link);
             return id;
         } finally {
             writeLock.unlock();
+        }
+    }
+
+    private void publishOrRollback(String id, String link) throws IOException {
+        if (moderation == null) {
+            return;
+        }
+        try {
+            moderation.publish(new LinkCreatedEvent(id, link, Instant.now()));
+        } catch (IOException e) {
+            try {
+                links.delete(id);
+            } catch (IOException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+            }
+            throw e;
         }
     }
 
@@ -151,7 +173,7 @@ final class LinksHandler implements HttpHandler {
         }
     }
 
-    private void remove(String id) throws IOException {
+    void remove(String id) throws IOException {
         writeLock.lock();
         try {
             links.delete(id);
